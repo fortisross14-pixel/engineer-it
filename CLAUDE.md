@@ -4,15 +4,20 @@ Vite, TypeScript, React for the interface, three.js for the scene. `npm run dev`
 
 ## Map
 - `src/engine/`: pure calculation, no DOM. `fem.ts` 3D frame solver with cables and geometric stiffness, `analysis.ts` checks and cost, `design.ts` schemes and automatic sizing, `simulate.ts` moving loads and collapse, `systems/` one builder per structural system, `worker.ts` runs it off the main thread.
-- `src/game/`: `projects.ts` (briefs), `knowledge.ts` (topics, formulas, questions, labs), `score.ts`, `career.ts`, `save.ts` (IndexedDB `engineer-it`, localStorage only as a fallback), `benchmarks.json` (reference designs, generated).
+- `src/game/`: `projects.ts` (briefs), `knowledge.ts` (topics, formulas, questions, labs), `score.ts`, `career.ts`, `people.ts` (the engineer: country, age, skills), `press.ts` (contracts, papers, interviews, letters), `dictionary.ts` (161 entries and what each control links to), `save.ts` (IndexedDB `engineer-it`, localStorage only as a fallback), `benchmarks.json` (reference designs, generated).
 - `src/view/`: `stage.ts` owns the only WebGL context, shared by all screens. Members bend on the GPU from the analysis result.
-- `src/ui/`: Title, Office, Learn, Studio, SiteWork. One stylesheet.
+- `src/ui/`: Title, Profile, Office, Learn, Dictionary, Studio, SiteWork, Press. `Info` is the round “i” button, `Drawing.tsx` draws sections and landmarks to scale. One stylesheet.
+- `src/pwa.ts`, `src/sw.js`: install and offline copy. The file list is filled in by `vite.config.ts` at build time.
 
 ## Rules
+- Every new system, check, member label, parameter and topic needs a dictionary entry, and every new project a story in `press.ts`. `tests/story.test.ts` checks it.
+- An offer must be solvable with what the engineer knows: `solvable()` looks for a reference design.
+- Old saves must open: extend `healSave` when `Career` or `Meta` changes.
 - Units: metres, kN, tonnes. y up, x along the span, z across.
 - Node runs the `.ts` files directly in tests and scripts: keep `.ts` in imports, no enums, no parameter properties.
-- After any change to loads, checks, prices or systems, refresh the references: `node scripts/par.ts I N` (search, slow), `fix I N` (re-check only, needs the search files), then `merge`. The tests fail when prices have moved.
+- After any change to loads, checks, prices or systems, refresh the references: `node scripts/par.ts I N` (search, slow), `fix I N` (re-check only, needs the search files), then `merge`. `polish I N farm,rail` searches on from the current references. The tests fail when prices have moved.
 - `node scripts/start.ts 0 1 0.48` shows the grade of an untouched first scheme. It should leave room to improve (F to B).
+- Career balance: `node scripts/play.ts I N` (three test players, slow, run 3 in parallel), then `node scripts/balance.ts`.
 - Identity: engineer's green calculation pad, Barlow and STIX, red checking pen for what fails. Blue is tension, orange is compression. Keep it different from Built-It.
 - Text: a headline and one short line, details one tap away. Laptop first, phones must work.
 - Never clear storage keys that belong to other games on the same domain.

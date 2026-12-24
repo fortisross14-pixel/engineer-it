@@ -46,8 +46,8 @@ export const WISHES: Wish[] = [
 export const WISH = Object.fromEntries(WISHES.map(w => [w.id, w]));
 
 export const GRADES = [{ id: 'S', min: 90, climb: 2, text: 'Published in the journals' }, { id: 'A', min: 80, climb: 1, text: 'Excellent work' }, { id: 'B', min: 67, climb: 1, text: 'A sound structure' }, { id: 'C', min: 50, climb: 0, text: 'It stands' }, { id: 'F', min: 0, climb: 0, text: 'The client walked away' }];
-export interface Score { total: number; grade: string; economy: number; perf: number; elegance: number; carbon: number; items: Item[]; wishes: { id: string; ok: boolean }[]; ratio: number }
+export interface Score { total: number; grade: string; economy: number; perf: number; elegance: number; carbon: number; items: Item[]; wishes: { id: string; ok: boolean }[]; ratio: number; checks?: string[] }
 export function score(site: Site, s: Scheme, M: Pick<Model, 'props'>, f: Facts, ref: Ref | null, client: Client, wishes: string[], bonus = 0): Score {
   const economy = ref ? curve(f.cost / ref.c) : 70, carbon = ref ? curve(0.55 + 0.45 * f.carbon / ref.k) : 70, perf = performance(f.checks), el = elegance(site, s, M, f, ref, bonus), ws = wishes.map(id => ({ id, ok: WISH[id].ok(s, f, ref, site) }));
-  let t = economy * client.w[0] + perf * client.w[1] + el.score * client.w[2] + carbon * client.w[3]; for (const w of ws) t += w.ok ? 3 : -5; t = Math.max(0, Math.min(100, t)); return { total: t, grade: GRADES.find(g => t >= g.min)!.id, economy, perf, elegance: el.score, carbon, items: el.items, wishes: ws, ratio: ref ? f.cost / ref.c : 1 };
+  let t = economy * client.w[0] + perf * client.w[1] + el.score * client.w[2] + carbon * client.w[3]; for (const w of ws) t += w.ok ? 3 : -5; t = Math.max(0, Math.min(100, t)); return { total: t, grade: GRADES.find(g => t >= g.min)!.id, economy, perf, elegance: el.score, carbon, items: el.items, wishes: ws, ratio: ref ? f.cost / ref.c : 1, checks: f.checks.map(q => q.id) };
 }

@@ -1,0 +1,26 @@
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { IDBFactory } from 'fake-indexeddb';
+import { freshSave, openOffice, type Save } from '../src/game/career.ts'; import { defaultWho } from '../src/game/people.ts';
+type Mod = typeof import('../src/game/save.ts');
+const LS = 'engineer-it-save'; let n = 0; const map = new Map<string, string>(); let full = false, blocked = false;
+const G = globalThis as unknown as Record<string, unknown>;
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k: string) => { if (blocked) throw new Error('blocked'); return map.get(k) ?? null; }, setItem: (k: string, v: string) => { if (full || blocked) throw new Error('QuotaExceededError'); map.set(k, v); }, removeItem: (k: string) => { if (blocked) throw new Error('blocked'); map.delete(k); } } });
+/** a new page: same storage, fresh module */
+const page = async (): Promise<Mod> => { const q = `../src/game/save.ts?page=${n++}`; return import(q) as Promise<Mod>; };
+const reset = (idb = true) => { map.clear(); full = blocked = false; map.set('built-it-save', 'someone else'); G.indexedDB = idb ? new IDBFactory() : undefined; };
+const game = (name = 'Ada'): Save => openOffice(freshSave(), name, defaultWho(), 7);
+const cash = (s: Save, c: number): Save => ({ ...s, career: { ...s.career!, cash: c } });
+const raw = async (key: string, v?: unknown) => { const r = indexedDB.open('engineer-it', 1); await new Promise(ok => { r.onsuccess = ok; }); const st = r.result.transaction('kv', 'readwrite').objectStore('kv'), q = v === undefined ? st.get(key) : st.put(v, key); await new Promise(ok => { q.onsuccess = ok; }); r.result.close(); return q.result as Save; };
+const pause = () => new Promise(r => setTimeout(r, 30));
+
+test('saves in the database and leaves nothing in the shared space', async () => { reset(); const a = await page(); await a.load(); a.store(cash(game(), 777)); await a.flush(); assert.equal(a.status, 'ok'); assert.equal(map.has(LS), false); const b = await page(), s = await b.load(); assert.equal(s.career!.cash, 777); assert.equal(s.career!.name, 'Ada'); assert.equal(map.get('built-it-save'), 'someone else'); });
+test('works when the shared space is full or blocked', async () => { for (const f of ['full', 'blocked']) { reset(); if (f === 'full') full = true; else blocked = true; const a = await page(); await a.load(); a.store(cash(game(), 5)); a.panic(); await a.flush(); assert.equal(a.status, 'ok', f); assert.equal((await (await page()).load()).career!.cash, 5); } });
+test('works without a database', async () => { reset(false); const a = await page(); await a.load(); a.store(cash(game(), 12)); await a.flush(); assert.equal(a.status, 'fallback'); assert.equal((await (await page()).load()).career!.cash, 12); });
+test('says so when nothing can be saved', async () => { reset(false); full = true; const a = await page(); await a.load(); a.store(game()); await a.flush(); assert.equal(a.status, 'failed'); full = false; a.retry(); await a.flush(); assert.equal(a.status, 'fallback'); });
+test('a page closed right after a change keeps the change', async () => { reset(); const a = await page(); await a.load(); const s = a.store(cash(game(), 1)); await a.flush(); map.set(LS, JSON.stringify({ ...cash(s, 2), rev: s.rev + 1 })); const b = await page(); assert.equal((await b.load()).career!.cash, 2); assert.equal(map.has(LS), false, 'moved into the database'); assert.equal((await (await page()).load()).career!.cash, 2); });
+test('an old small copy never replaces newer progress', async () => { reset(); const a = await page(); await a.load(); const s = a.store(cash(game(), 1)); await a.flush(); const t = a.store(cash(s, 9)); await a.flush(); map.set(LS, JSON.stringify({ ...cash(t, 3), rev: 1 })); assert.equal((await (await page()).load()).career!.cash, 9); });
+test('a damaged save falls back to the copy made after the last finished project', async () => { reset(); const a = await page(); await a.load(); a.store(cash(game(), 44)); await a.flush(); await raw('save', { v: 1, broken: true }); const s = await (await page()).load(); assert.equal(s.career!.name, 'Ada'); assert.ok(await raw('unreadable'), 'the damaged one is kept aside'); });
+test('two windows: the older one stops saving', async () => { reset(); const a = await page(), b = await page(); const s = await a.load(); a.store({ ...s, career: game().career }); await a.flush(); const t = await b.load(); b.store(cash(t, 100)); await b.flush(); await pause(); assert.equal(a.status, 'other'); a.store(cash(t, 1)); a.panic(); await a.flush(); assert.equal(map.has(LS), false); assert.equal((await (await page()).load()).career!.cash, 100); });
+test('a save from the first version of the game still opens', async () => {
+  reset(); const now = game('Old'), c = now.career! as unknown as Record<string, unknown>, m = now.meta as unknown as Record<string, unknown>; delete c.who; delete c.jobs; c.pro = 'bridge'; delete m.dict; delete m.fresh; map.set(LS, JSON.stringify({ ...now, rev: 4 }));
+  const s = await (await page()).load(); assert.equal(s.career!.name, 'Old'); assert.ok(s.career!.who.skills.length); assert.ok(s.career!.who.draft); assert.equal(s.career!.jobs, 12); assert.ok(s.meta.dict.length >= 14);
+});

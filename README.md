@@ -12,7 +12,13 @@ A structural engineering career in 3D. Start with a farm crossing, end with stad
 4. **Get graded** on economy, performance, elegance and carbon against a reference design you can open and study.
 5. **Learn.** Insight buys knowledge. Each topic has one idea, one formula and a small live experiment, and unlocks new systems, materials or ways to see the structure.
 
-Twelve projects make a career. Knowledge carries over to the next one.
+6. **Be read about.** Every project starts with a contract to sign and ends in the local paper. Big ones make the front page and a television interview.
+
+You create the engineer: name, nationality, age, face and skills. Young ones get more projects, older ones bring more skills. Knowledge and the dictionary carry over to the next career.
+
+**The dictionary** has 161 entries: shapes, materials, structures, parts, behaviour, loads, and 55 landmarks drawn to scale. The round “i” buttons open the right entry from anywhere, and finished projects collect new ones.
+
+The game can be installed from the browser and works without a connection. Progress is saved on the device, and a backup can be saved to a file in Settings.
 
 ## Run it
 
