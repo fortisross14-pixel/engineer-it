@@ -103,3 +103,6 @@ input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; hei
 .word figure .sysico { width: 100%; height: 150px; display: block; margin: 0 auto; stroke-width: 1.2; }
 .veil:not(.press) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .veil > .modal { min-height: 0; } .modal-body { min-height: 0; }
 .deed li { align-content: start; } @media (max-width: 899px) { .dhead .pt { font-size: 25px; } }
+.etch { display: block; border: 1px solid var(--ni); padding: 26px 18px; background: repeating-linear-gradient(0deg, transparent 0 4px, rgb(29 27 23 / .07) 4px 5px); } .etch .sysico { width: 100%; height: auto; display: block; stroke: var(--ni); color: var(--ni); stroke-width: 1.1; }
+.onthe:has(> .face) { grid-template-columns: auto 1fr auto; column-gap: 18px; }
+@media (max-width: 899px) { .onthe:has(> .face) { grid-template-columns: auto 1fr; } .onthe:has(> .face) .btn { grid-column: 1 / -1; } }
