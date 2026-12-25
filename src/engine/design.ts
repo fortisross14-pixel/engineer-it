@@ -8,7 +8,7 @@ import { checkMember } from './member.ts';
 import { buildFree, freeDefaults, freeGroups, freeParams, kindOfParts, suggest, type Part } from './free.ts'; import { sketch, type Knobs } from './ideas.ts';
 
 export interface Edits { del: string[]; add: [number, number, string][]; size: Record<string, number>; move: Record<number, V3> }
-export interface Scheme { id: number; name: string; sys: string; p: P; sec: Record<string, { f: Fam; i: number }>; gr: Grades; edits: Edits; color: number; light: number; /** what was drawn, when sys is 'free' */ parts?: Part[]; /** sizes the engineer chose by hand */ hand?: string[] }
+export interface Scheme { id: number; name: string; sys: string; p: P; sec: Record<string, { f: Fam; i: number }>; gr: Grades; edits: Edits; color: number; light: number; /** finishes, one choice for each row of `decoOf` */ deco?: number[]; /** what was drawn, when sys is 'free' */ parts?: Part[]; /** sizes the engineer chose by hand */ hand?: string[] }
 export const noEdits = (): Edits => ({ del: [], add: [], size: {}, move: {} });
 export const hasEdits = (e: Edits) => e.del.length + e.add.length + Object.keys(e.size).length + Object.keys(e.move).length > 0;
 
@@ -28,18 +28,26 @@ export function secFor(site: Site, s: Scheme, g: string, groups = groupsOf(site,
 
 export function buildModel(site: Site, s: Scheme): Model {
   const gs = groupsOf(site, s), get = (g: string) => { const c = secFor(site, s, g, gs); return section(c.f, c.i); }, M = isFree(s) ? buildFree(site, s.parts ?? [], { ...freeDefaults(site), ...s.p }, get, s.gr) : SYSTEMS[s.sys].build(site, s.p, get, s.gr), e = s.edits;
-  if (!hasEdits(e)) { M.extras.push(...finish(s, M)); return M; }
+  if (!hasEdits(e)) { M.extras.push(...finish(s, M, site)); return M; }
   const byKey = new Map(M.mems.map((m, i) => [m.key, i]));
   for (const k in e.move) { const n = M.nodes[+k]; if (n && !n.fix) n.p = [n.p[0] + e.move[k][0], n.p[1] + e.move[k][1], n.p[2] + e.move[k][2]]; }
   const seen = new Set<string>(); for (const [a, b, g] of e.add) { if (!M.nodes[a] || !M.nodes[b] || a === b || !gs.some(q => q.id === g)) continue; const c = secFor(site, s, g, gs), sec = section(c.f, c.i), key = `+${a}-${b}`; if (seen.has(key)) continue; seen.add(key); byKey.set(key, M.mems.push({ a, b, g, sec, kind: sec.mat === 'cable' ? 'cable' : 'truss', up: [0, 1, 0], key }) - 1); }
   for (const k in e.size) { const i = byKey.get(k); if (i !== undefined && !M.mems[i].virt) { const m = M.mems[i], q = section(m.sec.fam, m.sec.i + e.size[k]); M.mems[i] = { ...m, sec: { ...m.sec, ...q, comp: m.sec.comp } }; } }
   for (const k of e.del) { const i = byKey.get(k); if (i !== undefined && !carries(M, i)) { (M.dead ??= new Set()).add(i); M.mems[i] = { ...M.mems[i], virt: true }; } }
-  M.extras.push(...finish(s, M)); return M;
+  M.extras.push(...finish(s, M, site)); return M;
 }
 /** members that carry the deck, floor or roof directly cannot be removed */
 export function carries(M: Model, i: number): boolean { for (const id in M.cases) if (id !== 'W' && id !== 'Wz' && id !== 'G' && M.cases[id].udl.has(i)) return true; return false; }
 export const LIGHTS = [{ label: 'None', eur: 0 }, { label: 'Simple', eur: 9 }, { label: 'Feature', eur: 26 }];
-const finish = (s: Scheme, M: Model) => s.light ? [{ label: 'Lighting', eur: LIGHTS[s.light].eur * Math.min(M.area, 40000), co2: LIGHTS[s.light].eur * Math.min(M.area, 40000) * 0.05 }] : [];
+/** finishes: looks and a little money, never strength. `fits` lists the places where the jury likes it */
+export interface Deco { label: string; opts: { name: string; eur: number; fits: string[] }[] }
+export const DECO: Record<string, Deco[]> = {
+  bridge: [{ label: 'Railings', opts: [{ name: 'Plain', eur: 0, fits: [] }, { name: 'Slim bars', eur: 5, fits: ['park', 'canal', 'river', 'gorge', 'campus'] }, { name: 'Glass', eur: 15, fits: ['harbour', 'estuary', 'strait', 'city', 'plaza'] }] }, { label: 'Supports', opts: [{ name: 'Concrete', eur: 0, fits: [] }, { name: 'Pale stone', eur: 9, fits: ['river', 'estuary', 'park', 'strait', 'plaza'] }, { name: 'Brick', eur: 7, fits: ['canal', 'harbour', 'field', 'gorge'] }] }, { label: 'Road surface', opts: [{ name: 'Dark', eur: 0, fits: [] }, { name: 'Warm red', eur: 4, fits: ['park', 'canal', 'field', 'harbour'] }, { name: 'Pale', eur: 6, fits: ['estuary', 'gorge', 'river', 'strait', 'city'] }] }],
+  hall: [{ label: 'Walls', opts: [{ name: 'Glass', eur: 0, fits: [] }, { name: 'Metal', eur: 0, fits: ['field', 'airfield', 'harbour'] }, { name: 'Milky', eur: 6, fits: ['campus', 'city', 'park', 'plaza'] }] }, { label: 'Roof', opts: [{ name: 'Silver', eur: 0, fits: [] }, { name: 'Dark', eur: 2, fits: ['campus', 'city', 'airfield'] }, { name: 'Green', eur: 9, fits: ['field', 'park', 'campus'] }] }] };
+export const decoOf = (site: Site): Deco[] => DECO[site.fam] ?? [];
+/** how many finishes suit the place */
+export const decoFits = (site: Site, s: Scheme) => decoOf(site).filter((d, i) => d.opts[s.deco?.[i] ?? 0]?.fits.includes(site.env)).length;
+const finish = (s: Scheme, M: Model, site: Site) => { const A = Math.min(M.area, 40000), out: Model['extras'] = s.light ? [{ label: 'Lighting', eur: LIGHTS[s.light].eur * A, co2: LIGHTS[s.light].eur * A * 0.05 }] : [], e = decoOf(site).reduce((t, d, i) => t + (d.opts[s.deco?.[i] ?? 0]?.eur ?? 0), 0) * A; if (e > 0) out.push({ label: 'Finishes', eur: e, co2: e * 0.1 }); return out; };
 
 export interface Ctx { site: Site; prices?: Prices }
 /** Fully stressed design: smallest size per group that stays under `target`. */

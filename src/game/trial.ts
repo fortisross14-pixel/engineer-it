@@ -1,0 +1,17 @@
+// Trial loads: the same lorries, crowds, snow, storms and earthquakes for the drawing office and for opening day.
+import type { Site } from '../engine/systems/common.ts'; import type { Check, Model, TestKind } from '../engine/model.ts'; import type { Fem } from '../engine/fem.ts'; import type { Outcome } from './engine.ts'; import { move } from './engine.ts'; import { convoy } from '../view/actors.ts'; import type { Stage } from '../view/stage.ts'; import type { Scheme } from '../engine/design.ts';
+export const TEST: Record<string, { title: string; name: string; watch: string[] }> = {
+  convoy: { title: 'Load test', name: 'Drive lorries across', watch: ['defl'] }, train: { title: 'Load test', name: 'Run a train across', watch: ['defl'] }, crowd: { title: 'Opening day', name: 'Fill it with people', watch: ['freq', 'defl'] }, snow: { title: 'The heaviest snow in fifty years', name: 'Bury it in snow', watch: ['defl1'] },
+  wind: { title: 'The worst storm in fifty years', name: 'Send a storm', watch: ['drift', 'side', 'defl0', 'lift', 'defl'] }, quake: { title: 'The design earthquake', name: 'Shake the ground', watch: ['edrift', 'drift'] } };
+export interface Tried { s: Scheme; M: Model; fem: Fem; res: Outcome }
+/** what can be tried on this project: opening day first */
+export const trials = (site: Site, M: Model): TestKind[] => [...new Set<TestKind>([M.test, ...(M.cases.W ? ['wind' as const] : []), ...(site.fam !== 'bridge' && M.cases.S && site.snow > 0 ? ['snow' as const] : []), ...(site.ag && (M.cases.Ex || M.combos.some(q => q.id === 'ex')) ? ['quake' as const] : [])])];
+export const watched = (kind: string, res: Outcome): Check | undefined => TEST[kind].watch.map(w => res.checks.find(q => q.id.startsWith(w))).find((q): q is Check => !!q);
+/** runs one trial on the 3D model. Returns once it is over */
+export async function runTrial(st: Stage, site: Site, ev: Tried, kind: TestKind, live: () => boolean, on: { what: (t: string) => void; t: (k: number) => void; read: (v: number) => void }, secs = 9): Promise<void> {
+  const { M, fem, res } = ev, U = (id: string) => fem.combine(M.combos.find(q => q.id === id)?.f ?? M.combos[0].f), watch = watched(kind, res);
+  if (kind === 'convoy' || kind === 'train') { const L = (M.half ?? site.L / 2) * 2, cv = convoy(site, L); on.what(cv.what); const f = await move(site, ev.s, cv.axles, 48); if (!live()) return; let peak = 0; await st.drive(f, secs, (k, mm) => { on.t(k); if (mm > peak) { peak = mm; on.read(mm); } }); return; }
+  const f = kind === 'crowd' ? (res.freq.find(q => q.kind === 'vertical') ?? res.freq[0]) : kind === 'snow' ? undefined : (res.freq.find(q => q.kind.startsWith('sway')) ?? res.freq[0]), base = kind === 'crowd' || kind === 'snow' ? U('live') : kind === 'wind' ? fem.combine({ W: 1 }) : fem.combine(M.cases.Ex ? { Ex: 1 } : M.combos.find(q => q.id === 'ex')?.f ?? { W: 1 });
+  on.what({ crowd: 'A full deck of people walking', snow: `${site.snow} kN on every square metre of ground`, wind: `Gusts of ${Math.round(Math.sqrt(2 * site.qb * 2.3 * 1000 / 1.25) * 3.6 / 10) * 10} km/h`, quake: `Ground shaking at ${site.ag} g` }[kind] ?? '');
+  await st.shakeTest(kind as 'crowd', base, f?.shape ?? null, f?.f ?? 1, kind === 'crowd' ? Math.min(1, 9 / Math.max(1, (f?.f ?? 9) ** 2)) : 0.6, secs - 1, (k, v) => { on.t(k); if (watch) on.read(kind === 'crowd' && watch.id === 'freq' ? watch.val : watch.val * v); });
+}

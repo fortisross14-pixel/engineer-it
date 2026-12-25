@@ -5,15 +5,17 @@ Vite, TypeScript, React for the interface, three.js for the scene. `npm run dev`
 ## Map
 - `src/engine/`: pure calculation, no DOM. `fem.ts` 3D frame solver with cables and geometric stiffness, `analysis.ts` checks and cost, `design.ts` schemes and automatic sizing, `simulate.ts` moving loads and collapse, `systems/` one builder per structural system, `worker.ts` runs it off the main thread.
 - Drawing (bridges and halls, `Scheme.sys === 'free'`, `Scheme.parts`): `engine/ground.ts` ground profile and foundation methods with prices, `engine/free.ts` parts to analysis model, `engine/sheet.ts` what the pencil does (add, move, erase, auto supports), `engine/ideas.ts` ready sketches, `game/advice.ts` the one-line tip, `ui/Board.tsx` the sheet, `ui/Parts.tsx` the part panel. `kindOf(site, scheme)` names a drawing after the structure it comes closest to: use it instead of `scheme.sys`.
-- `src/game/`: `projects.ts` (briefs), `knowledge.ts` (topics, formulas, questions, labs), `score.ts`, `career.ts`, `people.ts` (the engineer: country, age, skills), `press.ts` (contracts, papers, interviews, letters), `dictionary.ts` (173 entries and what each control links to), `save.ts` (IndexedDB `engineer-it`, localStorage only as a fallback), `benchmarks.json` (reference designs, generated), `sketches.json` (drawn references for bridges and halls, generated), `refs.ts` (reference to scheme).
+- `src/game/`: `projects.ts` (briefs), `knowledge.ts` (topics, formulas, questions, labs), `score.ts`, `career.ts`, `people.ts` (the engineer: country, age, skills), `press.ts` (contracts, papers, interviews, letters), `dictionary.ts` (178 entries and what each control links to), `save.ts` (IndexedDB `engineer-it`, localStorage only as a fallback), `benchmarks.json` (reference designs, generated), `sketches.json` (drawn references for bridges and halls, generated), `refs.ts` (reference to scheme).
 - `src/view/`: `stage.ts` owns the only WebGL context, shared by all screens. Members bend on the GPU from the analysis result.
-- `src/ui/`: Title, Profile, Office, Learn, Dictionary, Studio, SiteWork, Press. `Info` is the round “i” button, `Drawing.tsx` draws sections and landmarks to scale. One stylesheet.
+- `src/engine/lines.ts` follows a beam from end to end and samples its diagrams; `src/game/trial.ts` runs lorries, crowds, snow, storms and earthquakes, before building and on opening day.
+- `src/ui/`: Title, Profile, Office, Learn, Dictionary, Studio, SiteWork, Press. The Studio has four stages: Design (`Board.tsx` side view, `Cut.tsx` cross-section and plan, `Parts.tsx` panels and the list of what you have), Analysis (`Analysis.tsx` views, results, chart), Finish (`DECO` in `design.ts`), Test and build. `Info` is the round “i” button, `Drawing.tsx` draws sections and landmarks to scale. One stylesheet.
 - `src/pwa.ts`, `src/sw.js`: install and offline copy. The file list is filled in by `vite.config.ts` at build time.
 
 ## Rules
 - Every new system, check, member label, parameter and topic needs a dictionary entry, and every new project a story in `press.ts`. `tests/story.test.ts` checks it.
 - An offer must be solvable with what the engineer knows: `solvable()` looks for a reference design.
-- Drawing tools are never locked. Knowledge unlocks ready sketches, grades, views and helpers.
+- Drawing tools and analysis views are never locked. Knowledge unlocks ready sketches, grades, helpers and extras inside the views.
+- A drawing is repeated in rows across the road: `rowsOf()` says where a part stands (`Part.z`), `Part.form` makes a truss flat, triangular or a box.
 - Old saves must open: extend `healSave` when `Career` or `Meta` changes.
 - Units: metres, kN, tonnes. y up, x along the span, z across.
 - Node runs the `.ts` files directly in tests and scripts: keep `.ts` in imports, no enums, no parameter properties.
