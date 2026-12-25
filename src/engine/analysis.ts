@@ -64,6 +64,7 @@ function classify(M: Model, fem: Fem, s: Float64Array): string {
   if (e[1] >= e[0] && e[1] >= e[2] * 0.5) return anti > sym * 1.5 ? 'torsional' : 'vertical';
   return e[0] > e[2] ? 'sway x' : 'sway z';
 }
+const ONE = { v: 1, h: 1, up: 1, m: 1 };
 export function price(M: Model, fem: Fem, g: Grades, soil: Soil, pr: Prices) {
   const by: Record<string, number> = {}; let mass = 0, carbon = 0; const add = (k: string, v: number) => { by[k] = (by[k] ?? 0) + v; };
   M.mems.forEach((m, i) => {
@@ -75,7 +76,7 @@ export function price(M: Model, fem: Fem, g: Grades, soil: Soil, pr: Prices) {
   });
   // foundations: worst service reaction over all ULS combinations, divided back by ~1.4
   const worst = new Map<number, number>();
-  for (const c of M.combos) { if (!c.uls) continue; for (const r of fem.reactions(fem.combine(c.f), c.f)) { const v = Math.max(0, r.f[1]) * soil.v + Math.max(0, -r.f[1]) * soil.up + Math.hypot(r.f[0], r.f[2]) * soil.h + r.m * soil.m; worst.set(r.n, Math.max(worst.get(r.n) ?? 0, v / 1.4)); } }
+  for (const c of M.combos) { if (!c.uls) continue; for (const r of fem.reactions(fem.combine(c.f), c.f)) { const k = M.baseK?.get(r.n) ?? ONE, v = Math.max(0, r.f[1]) * soil.v * k.v + Math.max(0, -r.f[1]) * soil.up * k.up + Math.hypot(r.f[0], r.f[2]) * soil.h * k.h + r.m * soil.m * k.m; worst.set(r.n, Math.max(worst.get(r.n) ?? 0, v / 1.4)); } }
   let f = 0; worst.forEach(v => { f += v + 350; }); f *= pr.found ?? 1; add('Foundations', f); carbon += f * 0.0004;
   for (const e of M.extras) { add(e.label, e.eur); carbon += e.co2 / 1000; }
   const lines = Object.entries(by).map(([label, eur]) => ({ label, eur })).filter(l => l.eur > 0).sort((a, b) => b.eur - a.eur);

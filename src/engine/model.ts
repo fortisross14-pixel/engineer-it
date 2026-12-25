@@ -37,8 +37,11 @@ export interface Model {
   /** half length of the whole crossing, side spans included */ half?: number;
   notes?: string[]; /** members the player removed */ dead?: Set<number>;
   /** plan area or span × width, for normalising */ area: number;
+  /** drawn designs: how each foundation joint changes the ground price */ baseK?: Map<number, { v: number; h: number; up: number; m: number }>;
+  /** drawn designs: what stands under the joints, and the top of the road */ bases?: BaseInfo[]; top?: number; /** width of the drawn road */ W?: number;
   /** allowed live-load stress range, MPa */ fatigue?: number;
 }
+export interface BaseInfo { x: number; y: number; bed: number; wet: number; w: number; t: number; method: string; h: number }
 export type TestKind = 'convoy' | 'train' | 'crowd' | 'snow' | 'wind' | 'quake';
 
 export class B {

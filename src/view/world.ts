@@ -1,7 +1,7 @@
 // The place around the structure: ground, water, plants, neighbours. Everything is generated from the site data.
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Site } from '../engine/systems/common.ts';
+import type { Site } from '../engine/systems/common.ts'; import { groundOf, groundY } from '../engine/ground.ts';
 
 export type Time = 'day' | 'golden' | 'night';
 const rand = (seed: number) => { let s = seed || 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
@@ -14,7 +14,7 @@ const cyl = (r0: number, r1: number, h: number, x: number, y: number, z: number,
 export const join = (g: T.BufferGeometry[]) => { const m = mergeGeometries(g)!; m.computeVertexNormals(); return m; };
 export const kit = { box, cyl, tint, join };
 
-export interface WorldInfo { half: number; depth: number; footY?: number; deckTop: number; W: number; R: number }
+export interface WorldInfo { half: number; depth: number; footY?: number; deckTop: number; W: number; R: number; /** the profile the drawing sheet shows, when the design is drawn on it */ drawn?: boolean }
 const PAL: Record<string, { lo: string; hi: string; rock: string; hills: number; tree: number; fog: string }> = {
   park: { lo: '#6f8f4a', hi: '#87a45a', rock: '#8d8468', hills: 10, tree: 240, fog: '#c4d6de' }, field: { lo: '#a39a55', hi: '#7f9850', rock: '#8a7a5c', hills: 14, tree: 90, fog: '#cfdbdc' }, canal: { lo: '#7b8a5c', hi: '#8d9a6a', rock: '#8c8a80', hills: 6, tree: 90, fog: '#c9d2d2' }, river: { lo: '#66874c', hi: '#7f9d5a', rock: '#8b8168', hills: 34, tree: 420, fog: '#c1d3dc' },
   gorge: { lo: '#6d8252', hi: '#8c9468', rock: '#94836a', hills: 90, tree: 520, fog: '#c4d2da' }, harbour: { lo: '#8f918a', hi: '#8a9470', rock: '#8a857a', hills: 26, tree: 60, fog: '#c6d3d8' }, estuary: { lo: '#8f9560', hi: '#79915a', rock: '#a1977a', hills: 40, tree: 260, fog: '#c8d8de' }, strait: { lo: '#7f8a5a', hi: '#8f8f66', rock: '#83796a', hills: 190, tree: 300, fog: '#bfd0da' },
@@ -36,10 +36,12 @@ export class World {
     // ---------- ground height
     const bankRun = site.env === 'gorge' ? depth * 0.55 : site.env === 'canal' || site.env === 'harbour' ? 0.6 : wide ? Math.min(half * 0.12, depth * 2.2) : Math.min(half * 0.55, depth * 1.7), foot = info.footY, bend = br ? Math.min(half * 0.7, 90) : 0, lam = Math.max(120, half * 5), hy = Math.max(info.W * 0.5 + 3, 6);
     const centre = (z: number) => wide || site.env === 'canal' ? 0 : bend * (1 - Math.cos(z / lam * 2)) * Math.sign(z);
+    const prof = info.drawn && br ? groundOf(site) : null;
     this.height = (x, z) => {
       const far = Math.hypot(x, z), hill = P.hills * smooth(R * (site.env === 'airfield' ? 0.75 : 0.22), R * (site.env === 'airfield' ? 1.4 : 0.9), far) * (fbm(x / R * 5 + 3, z / R * 5) * 1.7 - 0.25); if (!br) return Math.max(hill, 0) + (far > half * 1.4 && P.hills && site.env !== 'airfield' && site.env !== 'arena' && site.env !== 'campus' ? fbm(x / 40, z / 40) * 0.8 * smooth(half * 1.4, half * 3, far) : 0);
       const d = Math.abs(x - centre(z)), wob = site.env === 'canal' || site.env === 'harbour' ? 0 : (fbm(x / 23, z / 23) - 0.5) * Math.min(depth, 12) * 0.5 * smooth(info.W, info.W * 3 + 14, Math.abs(z)), land = Math.max(0, hill) * smooth(half * 1.05, half * 1.8 + 30, d) * (site.env === 'gorge' ? 1.3 : 1) + 0;
       if (d >= half) { const near = 1 - smooth(hy, hy + 14, Math.abs(z)); return (land + Math.max(0, wob) * 0.6) * (1 - near) - 0.12; }
+      if (prof) { const y = groundY(prof, x - centre(z)); return Math.min(-0.12, y - 0.08 + (y < -1 ? wob * 0.5 : 0)); }
       let t = half - d; const bed = -depth - Math.max(0.6, depth * 0.12); if (foot !== undefined) { const f = foot - 0.9; if (t < 1.2) return T.MathUtils.lerp(-0.12, f, smooth(0, 1.2, t)); t -= 1.2; return Math.min(f, T.MathUtils.lerp(f, bed, smooth(0, bankRun, t)) + wob * smooth(0, 4, t) * 0.5); }
       return T.MathUtils.lerp(-0.12, bed, smooth(0, bankRun, t)) + (t < bankRun ? wob * 0.4 : 0);
     };
@@ -55,7 +57,7 @@ float wh(vec2 p){ return sin(p.x*1.1+uTime*.9)*.5+sin(p.y*1.7-uTime*.7+p.x*.6)*.
     // ---------- road, abutments
     if (br) { const foot2 = site.use === 'foot', rail = site.use === 'rail', w = info.W, y = info.deckTop, len = R * 1.4, g: T.BufferGeometry[] = []; const asp = foot2 ? '#b9ad95' : rail ? '#857d72' : site.use === 'farm' ? '#a08f6e' : '#4b5052';
       for (const s of [-1, 1]) { g.push(box(len, 0.3, w, s * (half + len / 2), y - 0.15, 0, asp)); g.push(tint(new T.CylinderGeometry(1, 1, len, 4, 1).rotateY(Math.PI / 4).rotateZ(Math.PI / 2).scale(1, (y + 1.2) / 1.42, (w / 2 + 2.6) / 0.71).translate(s * (half + len / 2 + 0.4), (y - 1.6) / 2 - 0.2, 0), P.lo));
-        const ah = foot !== undefined ? Math.min(3, -foot) : Math.min(depth * 0.7, 7); g.push(box(1.6, ah + y - 0.3, w + 1.6, s * (half + 0.8), (y - 0.3 - ah) / 2, 0, '#a9a69c'));
+        const ah = prof ? 1.6 : foot !== undefined ? Math.min(3, -foot) : Math.min(depth * 0.7, 7); g.push(box(1.6, ah + y - 0.3, w + 1.6, s * (half + 0.8), (y - 0.3 - ah) / 2, 0, '#a9a69c'));
         if (rail) for (const zz of [-1, 1]) for (const k of [-0.72, 0.72]) g.push(box(len, 0.16, 0.08, s * (half + len / 2), y + 0.08, zz * w * 0.24 + k, '#6d6a66')); if (!foot2 && !rail && site.use !== 'farm') for (let i = 0; i < 26; i++) g.push(box(4, 0.02, 0.15, s * (half + 4 + i * 12), y + 0.02, 0, '#e8e6dc')); }
       add(join(g), std({ vertexColors: true }), { cast: true }); }
     // ---------- plants

@@ -5,14 +5,21 @@ import type { Model, V3 } from './model.ts';
 import { STN } from './fem.ts';
 import { analyse, SOILS, type Prices, type Result } from './analysis.ts';
 import { checkMember } from './member.ts';
+import { buildFree, freeDefaults, freeGroups, freeParams, kindOfParts, suggest, type Part } from './free.ts'; import { sketch, type Knobs } from './ideas.ts';
 
 export interface Edits { del: string[]; add: [number, number, string][]; size: Record<string, number>; move: Record<number, V3> }
-export interface Scheme { id: number; name: string; sys: string; p: P; sec: Record<string, { f: Fam; i: number }>; gr: Grades; edits: Edits; color: number; light: number }
+export interface Scheme { id: number; name: string; sys: string; p: P; sec: Record<string, { f: Fam; i: number }>; gr: Grades; edits: Edits; color: number; light: number; /** what was drawn, when sys is 'free' */ parts?: Part[]; /** sizes the engineer chose by hand */ hand?: string[] }
 export const noEdits = (): Edits => ({ del: [], add: [], size: {}, move: {} });
 export const hasEdits = (e: Edits) => e.del.length + e.add.length + Object.keys(e.size).length + Object.keys(e.move).length > 0;
 
-export function groupsOf(site: Site, s: Pick<Scheme, 'sys' | 'p'>): GroupDef[] { return SYSTEMS[s.sys].groups(site, s.p); }
+export const isFree = (s: Pick<Scheme, 'sys'>) => s.sys === 'free';
+/** the known structure a design comes closest to */
+export const kindOf = (site: Site, s: Pick<Scheme, 'sys' | 'parts'>): string => isFree(s) ? kindOfParts(site, s.parts ?? []) : s.sys;
+export function groupsOf(site: Site, s: Pick<Scheme, 'sys' | 'p' | 'parts'>): GroupDef[] { return isFree(s) ? freeGroups(site, s.parts ?? [], s.p) : SYSTEMS[s.sys].groups(site, s.p); }
 export function defaults(site: Site, sys: string): P { return Object.fromEntries(SYSTEMS[sys].params(site).map(d => [d.k, d.def])); }
+/** an empty sheet, or one that starts from a known structure */
+export function newSheet(site: Site, gr: Grades, id: number, name: string, idea?: string, k?: Knobs): Scheme { const q = idea ? sketch(site, idea, k) : { parts: [], p: freeDefaults(site) }, s: Scheme = { id, name, sys: 'free', p: q.p, sec: {}, gr: { ...gr }, edits: noEdits(), color: 0, light: 0, parts: q.parts }; for (const g of groupsOf(site, s)) s.sec[g.id] = { f: g.f, i: g.i }; return s; }
+export const paramsOf = (site: Site, s: Pick<Scheme, 'sys'>): ParamDef[] => isFree(s) ? freeParams(site) : SYSTEMS[s.sys].params(site);
 export function newScheme(site: Site, sys: string, gr: Grades, id: number, name: string): Scheme {
   const p = defaults(site, sys), sec = Object.fromEntries(groupsOf(site, { sys, p }).map(g => [g.id, { f: g.f, i: g.i }])); return { id, name, sys, p, sec, gr: { ...gr }, edits: noEdits(), color: 0, light: 0 };
 }
@@ -20,7 +27,7 @@ export function newScheme(site: Site, sys: string, gr: Grades, id: number, name:
 export function secFor(site: Site, s: Scheme, g: string, groups = groupsOf(site, s)) { const d = groups.find(q => q.id === g), c = s.sec[g]; if (c && d?.fams.includes(c.f)) return c; return d ? { f: d.f, i: d.i } : { f: 'CHS' as Fam, i: 8 }; }
 
 export function buildModel(site: Site, s: Scheme): Model {
-  const gs = groupsOf(site, s), get = (g: string) => { const c = secFor(site, s, g, gs); return section(c.f, c.i); }, M = SYSTEMS[s.sys].build(site, s.p, get, s.gr), e = s.edits;
+  const gs = groupsOf(site, s), get = (g: string) => { const c = secFor(site, s, g, gs); return section(c.f, c.i); }, M = isFree(s) ? buildFree(site, s.parts ?? [], { ...freeDefaults(site), ...s.p }, get, s.gr) : SYSTEMS[s.sys].build(site, s.p, get, s.gr), e = s.edits;
   if (!hasEdits(e)) { M.extras.push(...finish(s, M)); return M; }
   const byKey = new Map(M.mems.map((m, i) => [m.key, i]));
   for (const k in e.move) { const n = M.nodes[+k]; if (n && !n.fix) n.p = [n.p[0] + e.move[k][0], n.p[1] + e.move[k][1], n.p[2] + e.move[k][2]]; }
@@ -71,3 +78,4 @@ export function satisfy(c: Ctx, s: Scheme, steps = 14): { s: Scheme; r: Result }
   return r.pass ? { s: cur, r } : null;
 }
 export type { Site, ParamDef };
+export { suggest, type Part };

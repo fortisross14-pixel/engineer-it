@@ -106,12 +106,12 @@ export const arch: System = {
 };
 
 /** Selberg flutter speed for a flat deck, m/s */
-function flutter(p: Probe, s: Site, m: number, box: boolean): Check[] {
+export function flutter(p: Probe, s: Site, m: number, box: boolean): Check[] {
   const v = p.freq.find(q => q.kind === 'vertical')?.f, t = p.freq.find(q => q.kind === 'torsional')?.f; const lim = 28 + 45 * s.qb; if (!v) return [];
   const Bw = s.W + 2, r = 0.33 * Bw, ft = t ?? (p.freq.at(-1)?.f ?? v) * 1.1, ratio = Math.min(0.97, v / ft), U = 3.7 * ft * Bw * Math.sqrt(m * r / (0.00125 * Bw ** 3) * (1 - ratio ** 2)) * (box ? 1 : 0.62);
   return [{ id: 'flut', label: 'Flutter wind speed', val: U, lim, unit: 'm/s', r: lim / U, dp: 0, more: true, hint: 'The wind at which twisting and bending feed each other, as at Tacoma Narrows. Raise twisting stiffness.' }];
 }
-const boxTwist = (sec: ReturnType<typeof section>, W: number, box: boolean) => box ? { ...sec, J: sec.J + 2 * (W * Math.max(1.2, sec.h)) ** 2 / (2 * W / 0.014) / 2, name: sec.name } : sec;
+export const boxTwist = (sec: ReturnType<typeof section>, W: number, box: boolean) => box ? { ...sec, J: sec.J + 2 * (W * Math.max(1.2, sec.h)) ** 2 / (2 * W / 0.014) / 2, name: sec.name } : sec;
 
 export const stayed: System = {
   id: 'stayed', name: 'Cable-stayed bridge', fam: 'bridge', need: 'stay', blurb: 'Straight cables hang the deck from towers.', how: 'Each stay lifts the deck and squeezes it towards the tower. Tension the stays to carry the dead load and the deck barely bends.',

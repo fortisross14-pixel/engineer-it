@@ -1,7 +1,17 @@
-import type { Site } from '../engine/systems/common.ts'; import type { Scheme } from '../engine/design.ts'; import { hasEdits, secFor, groupsOf } from '../engine/design.ts'; import type { Check, Model } from '../engine/model.ts';
+import type { Site } from '../engine/systems/common.ts'; import type { Scheme } from '../engine/design.ts'; import { hasEdits, secFor, groupsOf, isFree, kindOf } from '../engine/design.ts'; import { uses, type Part } from '../engine/free.ts'; import { inWater } from '../engine/sheet.ts'; import { groundOf } from '../engine/ground.ts'; import { TPL } from './projects.ts'; import SKETCH from './sketches.json' with { type: 'json' }; import type { Check, Model } from '../engine/model.ts';
 import type { Fam } from '../engine/sections.ts'; import BENCH from './benchmarks.json' with { type: 'json' };
-export interface Ref { c: number; k: number; m: number; p: Record<string, number>; sec: Record<string, [Fam, number]>; gr: Scheme['gr'] }
-export const bench = (key: string): Record<string, Ref> => (BENCH as unknown as Record<string, Record<string, Ref>>)[key] ?? {};
+export interface Ref { c: number; k: number; m: number; p: Record<string, number>; sec: Record<string, [Fam, number]>; gr: Scheme['gr']; /** drawn references carry their drawing */ parts?: Part[] }
+type Refs = Record<string, Record<string, Ref>>;
+/** references for the ready-made structures */
+export const classic = (key: string): Record<string, Ref> => (BENCH as unknown as Refs)[key] ?? {};
+/** structures that cannot be drawn in a side view, offered ready-made next to the sheet */
+export const READY = ['spaceframe', 'vault'];
+const made = new Map<string, Record<string, Ref>>();
+/** every reference design for a site: drawn ones for bridges and halls, ready-made ones for the rest */
+export function bench(key: string): Record<string, Ref> { let r = made.get(key); if (r) return r; const [t, v] = key.split('.'), site = TPL[t]?.v[+v], c = classic(key); r = site && uses(site) ? { ...(SKETCH as unknown as Refs)[key], ...Object.fromEntries(Object.entries(c).filter(([k]) => READY.includes(k))) } : c; made.set(key, r); return r; }
+/** a wider road than asked needs more of everything, and the jury knows it */
+export function scaled(site: Site, s: Scheme | null, r: Ref): Ref { const x = s && isFree(s) && site.fam === 'bridge' ? Math.max(0, (s.p.W ?? site.W) / site.W - 1) : 0; if (!x) return r; const k = 1 + 0.9 * x; return { ...r, c: r.c * k, k: r.k * k, m: r.m * k }; }
+export const extra = (site: Site, s: Scheme): number => isFree(s) && site.fam === 'bridge' ? Math.min(6, 12 * Math.max(0, (s.p.W ?? site.W) / site.W - 1)) : 0;
 /** benchmark = the cheapest reference among the systems this engineer knows */
 export function parFor(key: string, known: (sys: string) => boolean): { sys: string; ref: Ref; best: { sys: string; ref: Ref } } | null {
   const all = Object.entries(bench(key)).sort((a, b) => a[1].c - b[1].c); if (!all.length) return null; const k = all.find(([s]) => known(s)) ?? all[0]; return { sys: k[0], ref: k[1], best: { sys: all[0][0], ref: all[0][1] } };
@@ -20,7 +30,7 @@ export function elegance(site: Site, s: Scheme, M: Pick<Model, 'props'>, f: Fact
   items.push({ label: 'Proportion', pts: pr, note: notes.join('. ') });
   const lr = ref ? f.mass / ref.m : 1.3; items.push({ label: 'Lightness', pts: cl(118 - lr * 24), note: `${lr.toFixed(1)} times the weight of the reference` });
   const gs = groupsOf(site, s), sizes = new Set(gs.map(g => { const c = secFor(site, s, g.id, gs); return c.f + c.i; })).size + Object.keys(s.edits.size).length, fams = new Set(gs.map(g => secFor(site, s, g.id, gs).f)).size; items.push({ label: 'Order', pts: cl(112 - Math.max(0, sizes - 3) * 7 - Math.max(0, fams - 2) * 9 - (hasEdits(s.edits) ? 4 : 0)), note: `${sizes} sizes from ${fams} ${fams === 1 ? 'family' : 'families'}. Fewer reads calmer` });
-  const c = COLORS[s.color], col = c.fits.includes(site.env), sys = FIT[site.env]?.indexOf(s.sys) ?? -1; items.push({ label: 'Fit with the place', pts: cl(30 + (col ? 30 : 6) + (sys === 0 ? 28 : sys > 0 ? 22 : 8) + (s.light === 2 ? 14 : s.light === 1 ? 10 : 0)), note: `${c.name} ${col ? 'suits' : 'does not suit'} this place${s.light ? '' : '. Lighting would help'}` });
+  const c = COLORS[s.color], col = c.fits.includes(site.env), sys = FIT[site.env]?.indexOf(kindOf(site, s)) ?? -1; items.push({ label: 'Fit with the place', pts: cl(30 + (col ? 30 : 6) + (sys === 0 ? 28 : sys > 0 ? 22 : 8) + (s.light === 2 ? 14 : s.light === 1 ? 10 : 0)), note: `${c.name} ${col ? 'suits' : 'does not suit'} this place${s.light ? '' : '. Lighting would help'}` });
   const w = [0.34, 0.24, 0.18, 0.24], shape = site.fam === 'tower' ? Math.min(8, (s.p.twist ?? 0) / 12 + (s.p.taper ?? 0) / 10 + (s.p.round ?? 0) / 40) : (s.p.curve ?? 0) > 30 || s.p.net || s.p.shape ? 4 : 0;
   if (shape > 0.5) items.push({ label: 'Sculpting', pts: 100, note: `+${shape.toFixed(0)} for shaping the form` }); return { score: cl(items.slice(0, 4).reduce((t, i, k) => t + i.pts * w[k], 0) + shape + bonus), items };
 }
@@ -40,14 +50,15 @@ export const WISHES: Wish[] = [
   { id: 'few', text: 'At most 3 different section sizes', fits: s => s.fam !== 'tower', ok: (s, _f, _r, site) => { const g = groupsOf(site, s); return new Set(g.map(q => { const c = secFor(site, s, q.id, g); return c.f + c.i; })).size <= 3; } },
   { id: 'lit', text: 'Feature lighting at night', fits: s => s.use !== 'farm', ok: s => s.light === 2 }, { id: 'white', text: 'Painted white', fits: s => ['estuary', 'strait', 'airfield', 'plaza', 'city'].includes(s.env), ok: s => s.color === 1 }, { id: 'red', text: 'Harbour red, visible from the sea', fits: s => ['harbour', 'strait'].includes(s.env), ok: s => s.color === 5 },
   { id: 'timber', text: 'Visible timber in the structure', fits: s => ['foot', 'farm', 'hall'].includes(s.use) && s.L < 90, ok: (s, _f, _r, site) => { const g = groupsOf(site, s); return g.some(q => secFor(site, s, q.id, g).f === 'GL') || fam(s, 'GL'); } },
-  { id: 'nopier', text: 'No piers in the water', fits: s => !!s.maxPiers, ok: s => !s.p.piers }, { id: 'stiff', text: 'Use at most 60% of the deflection limit', fits: s => s.fam !== 'tower', ok: (_s, f) => rOf(f, 'defl') <= 0.6 }, { id: 'calm', text: 'Bounce frequency above 5 Hz', fits: s => s.use === 'foot', ok: (_s, f) => (f.checks.find(c => c.id === 'freq')?.val ?? 0) >= 5 },
+  { id: 'nopier', text: 'No supports in the water', fits: s => uses(s) && s.L >= 20 && !!groundOf(s).wet, ok: (s, _f, _r, site) => isFree(s) ? !inWater(site, s.parts!) : !s.p.piers }, { id: 'wide', text: 'A road at least 20% wider than asked', fits: s => s.fam === 'bridge' && s.L < 300, ok: (s, _f, _r, site) => (s.p.W ?? site.W) >= site.W * 1.2 - 1e-6 }, { id: 'stiff', text: 'Use at most 60% of the deflection limit', fits: s => s.fam !== 'tower', ok: (_s, f) => rOf(f, 'defl') <= 0.6 }, { id: 'calm', text: 'Bounce frequency above 5 Hz', fits: s => s.use === 'foot', ok: (_s, f) => (f.checks.find(c => c.id === 'freq')?.val ?? 0) >= 5 },
   { id: 'twist', text: 'A twist of 30° or more', fits: s => s.fam === 'tower' && s.H > 20, ok: s => (s.p.twist ?? 0) >= 30 }, { id: 'round', text: 'A rounded plan, 50% or more', fits: s => s.fam === 'tower' && s.H > 20, ok: s => (s.p.round ?? 0) >= 50 }, { id: 'taper', text: 'Tapered by 15% or more', fits: s => s.fam === 'tower' && s.H > 20, ok: s => (s.p.taper ?? 0) >= 15 },
   { id: 'still', text: 'Use at most 70% of the sway limit', fits: s => s.fam === 'tower', ok: (_s, f) => rOf(f, 'drift') <= 0.7 }];
 export const WISH = Object.fromEntries(WISHES.map(w => [w.id, w]));
 
 export const GRADES = [{ id: 'S', min: 90, climb: 2, text: 'Published in the journals' }, { id: 'A', min: 80, climb: 1, text: 'Excellent work' }, { id: 'B', min: 67, climb: 1, text: 'A sound structure' }, { id: 'C', min: 50, climb: 0, text: 'It stands' }, { id: 'F', min: 0, climb: 0, text: 'The client walked away' }];
 export interface Score { total: number; grade: string; economy: number; perf: number; elegance: number; carbon: number; items: Item[]; wishes: { id: string; ok: boolean }[]; ratio: number; checks?: string[] }
-export function score(site: Site, s: Scheme, M: Pick<Model, 'props'>, f: Facts, ref: Ref | null, client: Client, wishes: string[], bonus = 0): Score {
+export function score(site: Site, s: Scheme, M: Pick<Model, 'props'>, f: Facts, ref0: Ref | null, client: Client, wishes: string[], bonus = 0): Score {
+  const ref = ref0 && scaled(site, s, ref0);
   const economy = ref ? curve(f.cost / ref.c) : 70, carbon = ref ? curve(0.55 + 0.45 * f.carbon / ref.k) : 70, perf = performance(f.checks), el = elegance(site, s, M, f, ref, bonus), ws = wishes.map(id => ({ id, ok: WISH[id].ok(s, f, ref, site) }));
-  let t = economy * client.w[0] + perf * client.w[1] + el.score * client.w[2] + carbon * client.w[3]; for (const w of ws) t += w.ok ? 3 : -5; t = Math.max(0, Math.min(100, t)); return { total: t, grade: GRADES.find(g => t >= g.min)!.id, economy, perf, elegance: el.score, carbon, items: el.items, wishes: ws, ratio: ref ? f.cost / ref.c : 1, checks: f.checks.map(q => q.id) };
+  let t = economy * client.w[0] + perf * client.w[1] + el.score * client.w[2] + carbon * client.w[3]; for (const w of ws) t += w.ok ? 3 : -5; t += extra(site, s); t = Math.max(0, Math.min(100, t)); return { total: t, grade: GRADES.find(g => t >= g.min)!.id, economy, perf, elegance: el.score, carbon, items: el.items, wishes: ws, ratio: ref ? f.cost / ref.c : 1, checks: f.checks.map(q => q.id) };
 }
